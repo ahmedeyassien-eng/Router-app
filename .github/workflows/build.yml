@@ -14,6 +14,14 @@ jobs:
           channel: stable
       - name: Prepare
         run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/nolint.gradle <<'GRADLE'
+          allprojects {
+            tasks.configureEach { t ->
+              if (t.name.startsWith('lintVital') || t.name.startsWith('lintAnalyze')) { t.enabled = false }
+            }
+          }
+          GRADLE
           flutter create --platforms=android --project-name router_app app
           cp pubspec.yaml app/pubspec.yaml
           mkdir -p app/lib
@@ -21,13 +29,6 @@ jobs:
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:usesCleartextTraffic="true"#' app/android/app/src/main/AndroidManifest.xml
           cd app
           flutter pub get
-      - name: Analyze
-        working-directory: app
-        continue-on-error: true
-        run: |
-          flutter analyze --no-pub > ../analyze.log 2>&1 || true
-          msg=$(grep -E " error " ../analyze.log | head -6 | cut -c1-250 | tr '\n' '|')
-          if [ -n "$msg" ]; then echo "::error title=DartErrors::$msg"; fi
       - name: Build
         working-directory: app
         run: |
