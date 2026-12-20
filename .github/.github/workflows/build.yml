@@ -12,7 +12,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Build
+      - name: Prepare
         run: |
           flutter create --platforms=android --project-name router_app app
           cp pubspec.yaml app/pubspec.yaml
@@ -21,11 +21,25 @@ jobs:
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:usesCleartextTraffic="true"#' app/android/app/src/main/AndroidManifest.xml
           cd app
           flutter pub get
-          flutter build apk --release > ../build.log 2>&1 || {
-            echo "=========== ERRORS SUMMARY ==========="
-            grep -n -E "lib/main.dart|Error:|error:|What went wrong|Execution failed|Caused by|requires|minSdk|compileSdk|Could not|Unresolved" ../build.log | head -60
-            exit 1
-          }
+      - name: Analyze
+        working-directory: app
+        continue-on-error: true
+        run: |
+          flutter analyze --no-pub > ../analyze.log 2>&1 || true
+          echo "## Dart errors" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          grep -E " error " ../analyze.log | head -30 | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Build
+        working-directory: app
+        run: |
+          set +e
+          flutter build apk --release > ../build.log 2>&1
+          code=$?
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Build errors (exit $code)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          grep -n -A6 -E "What went wrong|Error:|error:|lib/main.dart" ../build.log | head -80 | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: router-apk
